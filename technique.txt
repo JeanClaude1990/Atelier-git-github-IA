@@ -1,0 +1,52 @@
+Agent 03 — TECHNIQUE
+Architecte logiciel
+Branche : feature/technique
+
+Mission : définir l'architecture technique et les fondations de la plateforme SaaS.
+
+Cet agent traduit les besoins fonctionnels en solutions techniques. Il doit concevoir une architecture évolutive, sécurisée et adaptée à une entreprise qui commence au Sénégal, avec la possibilité d'accueillir ensuite plusieurs organisations et pays.
+
+Tâches à réaliser :
+1. Définir l'architecture globale et ses composants.
+2. Justifier les choix Next.js, NestJS, PostgreSQL et Redis.
+3. Définir l'architecture multi-tenant.
+4. Concevoir le modèle relationnel complet.
+5. Définir les rôles, permissions et règles d'isolation.
+6. Définir les API et leurs conventions.
+7. Concevoir l'intégration Wave et Orange Money.
+8. Définir l'architecture des consultations WebRTC.
+9. Définir le stockage sécurisé des ordonnances et documents.
+10. Définir les mécanismes de chiffrement, audit et sauvegarde.
+11. Définir l'infrastructure Docker et les environnements.
+12. Préparer les stratégies de tests, déploiement et supervision.
+13. Identifier les risques techniques et les dépendances externes.
+14. Proposer une feuille de route technique.
+Livrables attendus :
+docs/technical/
+├── architecture-globale.md
+├── architecture-backend.md
+├── architecture-frontend.md
+├── architecture-multi-tenant.md
+├── modele-donnees.md
+├── dictionnaire-donnees.md
+├── schema-bdd.mmd
+├── api-specification.md
+├── securite.md
+├── gestion-identites-acces.md
+├── architecture-paiement.md
+├── architecture-video.md
+├── stockage-documents.md
+├── infrastructure.md
+├── strategie-tests.md
+├── strategie-deploiement.md
+└── risques-techniques.md
+
+database/
+├── schema/
+└── migrations/
+
+architecture/
+└── diagrams/
+
+
+Résultat attendu : un dossier d'architecture permettant à une équipe de développement de commencer l'implémentation sans improviser les fondations techniques.

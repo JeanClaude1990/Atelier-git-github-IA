@@ -1,0 +1,50 @@
+Agent 04 — PROMPTS IA
+Responsable orchestration IA
+Branche : feature/prompts-ia
+
+Mission : préparer une bibliothèque de prompts Markdown pour piloter le développement futur avec des agents IA.
+
+Cet agent ne doit pas simplement produire des prompts génériques du type « développe une application médicale ». Il doit concevoir des instructions précises, contextualisées et progressives, basées sur les décisions produit, design et technique.
+
+Chaque prompt devra préciser le rôle de l'agent IA, le contexte du projet, les fichiers de référence, les tâches autorisées, les contraintes de sécurité, les livrables et les critères de validation.
+
+Tâches à réaliser :
+1. Définir un prompt maître présentant l'intégralité du projet.
+2. Préparer les prompts de configuration du dépôt GitHub.
+3. Préparer les prompts de développement du frontend.
+4. Préparer les prompts de développement du backend.
+5. Préparer les prompts de conception et migrations PostgreSQL.
+6. Préparer les prompts de sécurité et d'isolation multi-tenant.
+7. Préparer les prompts d'intégration Wave et Orange Money.
+8. Préparer les prompts de téléconsultation audio/vidéo.
+9. Préparer les prompts de gestion des ordonnances.
+10. Préparer les prompts de développement des quatre espaces utilisateurs.
+11. Préparer les prompts de tests automatisés et de recette.
+12. Préparer les prompts d'audit de code et de sécurité.
+13. Définir les prompts de revue de Pull Request.
+14. Préparer les prompts de déploiement et de documentation.
+Livrables attendus :
+prompts/
+├── 00-master-prompt.md
+├── 01-project-context.md
+├── 02-github-setup.md
+├── 03-architecture.md
+├── 04-database.md
+├── 05-backend.md
+├── 06-frontend.md
+├── 07-authentication-security.md
+├── 08-multi-tenancy.md
+├── 09-patient-portal.md
+├── 10-doctor-portal.md
+├── 11-pharmacy-portal.md
+├── 12-admin-portal.md
+├── 13-payment-integration.md
+├── 14-teleconsultation.md
+├── 15-prescriptions.md
+├── 16-testing-qa.md
+├── 17-security-audit.md
+├── 18-code-review.md
+└── 19-deployment.md
+
+
+Résultat attendu : une bibliothèque de prompts qui permettra de faire travailler plusieurs agents IA de manière coordonnée, sans contradictions architecturales ni dérive du périmètre MVP.
