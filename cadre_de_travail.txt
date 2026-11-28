@@ -1,0 +1,186 @@
+================================================================================
+ATELIER PRATIQUE : DE L'IDÉE AU PROJET AVEC L'IA, GIT ET GITHUB
+CADRE DE TRAVAIL COMMUN ET RÉPARTITION DES 4 TÂCHES
+================================================================================
+
+1. CONTEXTE GÉNÉRAL DU PROJET (SOCLE COMMUN À TOUTE L'ÉQUIPE)
+--------------------------------------------------------------------------------
+Intitulé du projet :
+Plateforme SaaS de télémédecine et d'ordonnances numériques.
+
+Zone de lancement et évolution :
+- Lancement initial : Sénégal (Dakar).
+- Évolution envisagée : Extension progressive vers d'autres régions du Sénégal,
+  puis vers d'autres pays africains après validation du modèle.
+
+Acteurs connectés :
+1. Patients
+2. Médecins habilités (après vérification des justificatifs professionnels)
+3. Pharmacies partenaires
+4. Administrateurs de la plateforme
+
+Vision produit et périmètre :
+- Parcours principal : Recherche d'un médecin habilité, prise de rendez-vous,
+  paiement mobile (Wave et Orange Money), téléconsultation (audio/vidéo),
+  compte rendu médical, émission et transmission sécurisée d'ordonnances
+  numériques vers une pharmacie partenaire, suivi de réception/traitement.
+- Architecture SaaS multi-niveaux (multi-tenant) : Conçue pour accueillir
+  progressivement des médecins indépendants, des cabinets médicaux, des
+  cliniques et des réseaux de santé.
+- Option consultation à domicile : Prévue dans la vision globale du projet
+  (à arbitrer entre inclusion dès le MVP ou report en V2 selon la complexité
+  opérationnelle et réglementaire).
+
+Objectif de la séance :
+Produire une première documentation claire, cohérente et vérifiée du projet,
+puis réunir toutes les contributions dans un repository GitHub collaboratif.
+Aucun développement applicatif complet n'est attendu durant l'atelier.
+
+
+2. RÉPARTITION DES 4 TÂCHES DE RECHERCHE ET DE CONCEPTION
+--------------------------------------------------------------------------------
+
+================================================================================
+TÂCHE 1 : CADRAGE DU BESOIN, MODÈLE ÉCONOMIQUE ET PÉRIMÈTRE MVP (PRODUIT & MARCHÉ)
+================================================================================
+Objectif :
+Clarifier l'offre de valeur pour chaque acteur (patients, médecins habilités,
+pharmacies partenaires, administrateurs), étudier la viabilité économique au
+Sénégal et définir ce qui entre dans le MVP par rapport aux évolutions futures
+(cliniques/réseaux, consultation à domicile, expansion africaine).
+
+Pistes de recherche avec l'IA :
+- Analyser les besoins réels et les freins liés aux consultations à distance,
+  à la vérification des médecins habilités et à la transmission d'ordonnances
+  numériques aux pharmacies au Sénégal.
+- Étudier le modèle économique hybride :
+  * Abonnements multi-niveaux (indépendants, cabinets, cliniques, réseaux) ;
+  * Frais de service ou commissions sur les consultations payées via Wave et
+    Orange Money.
+- Identifier les concurrents, alternatives existantes et partenaires clés.
+- Distinguer explicitement les FAITS VÉRIFIÉS des HYPOTHÈSES À TESTER
+  (cadre légal de la télémédecine, validité juridique des ordonnances
+  numériques, protection des données de santé, conditions Wave/Orange Money,
+  pertinence de la consultation à domicile en V1 ou V2).
+- Définir le parcours principal de bout en bout, les règles métier essentielles,
+  les cas limites (annulation, échec de paiement, coupure réseau, urgence) et
+  la méthode pour tester l'intérêt des premiers utilisateurs.
+
+Livrables attendus dans le repository :
+- docs/ETUDE_DE_MARCHE.md
+- docs/MODELE_ECONOMIQUE.md
+- docs/CAHIER_DES_CHARGES.md
+
+
+================================================================================
+TÂCHE 2 : IDENTITÉ VISUELLE ET EXPÉRIENCE DES 4 ESPACES (DESIGN / UX-UI)
+================================================================================
+Objectif :
+Concevoir une identité visuelle rassurante, professionnelle et simple
+d'utilisation pour l'ensemble des utilisateurs (patients, médecins, pharmacies,
+administrateurs), adaptée aux usages mobile et web au Sénégal.
+
+Pistes de recherche avec l'IA :
+- Explorer un positionnement visuel inspirant la confiance médicale, la
+  sécurité et l'accessibilité (propositions de nom commercial, palette de
+  couleurs, typographies, icônes, principes d'ergonomie).
+- Illustrer les écrans et parcours clés des 4 espaces :
+  * Espace Patient : recherche médecin, réservation, paiement Wave/Orange
+    Money, salle de téléconsultation, accès aux documents et suivi d'ordonnance.
+  * Espace Médecin : gestion d'agenda, consultation audio/vidéo, rédaction du
+    compte rendu et de l'ordonnance numérique.
+  * Espace Pharmacie : réception, vérification d'authenticité et mise à jour
+    du statut de traitement de l'ordonnance.
+  * Espace Administrateur : validation des professionnels, supervision des
+    comptes, organisations et incidents.
+- Prévoir des interfaces sobres, lisibles et responsives, adaptées aux
+  contraintes terrain (usage smartphone, connexion internet variable, états
+  d'erreur et de chargement) et intégrant la distinction entre téléconsultation
+  et option visite à domicile.
+
+Livrables attendus dans le repository :
+- docs/IDENTITE_VISUELLE.md
+- assets/logo.png (ou dossier assets/logo/)
+- assets/maquettes/ (wireframes, parcours et premiers écrans)
+
+
+================================================================================
+TÂCHE 3 : ARCHITECTURE SAAS MULTI-NIVEAUX ET STRUCTURE DES DONNÉES (TECHNIQUE)
+================================================================================
+Objectif :
+Poser une architecture technique réaliste, sécurisée et évolutive capable de
+démarrer simplement tout en préparant la gestion multi-niveaux (indépendants,
+cabinets, cliniques, réseaux) et l'extension future vers d'autres pays africains.
+
+Pistes de recherche avec l'IA :
+- Définir les briques principales du MVP : authentification et gestion des
+  rôles, vérification des professionnels habilités, agenda, téléconsultation
+  audio/vidéo, ordonnances numériques sécurisées, intégration des paiements
+  Wave et Orange Money, notifications et journalisation (audit).
+- Modéliser les entités principales de la base de données et leurs relations :
+  utilisateurs, profils patients, médecins et habilitations, organisations
+  (cabinets, cliniques, réseaux), pharmacies, créneaux, rendez-vous,
+  consultations, documents médicaux, ordonnances, paiements.
+- Définir les principes d'isolation multi-tenant (séparation stricte des données
+  entre organisations et contrôle d'accès par rôle).
+- Lister les exigences critiques de sécurité et de confidentialité des données
+  de santé (chiffrement, stockage privé, traçabilité des accès) ainsi que les
+  points techniques à valider avant tout développement (fournisseur vidéo, API
+  Wave/Orange Money, localisation de l'hébergement, signature électronique).
+
+Livrables attendus dans le repository :
+- docs/ARCHITECTURE.md
+- docs/BASE_DE_DONNEES.md
+
+
+================================================================================
+TÂCHE 4 : BIBLIOTHÈQUE DE PROMPTS ET COORDINATION GIT/GITHUB (PROMPTS IA)
+================================================================================
+Objectif :
+Capitaliser les décisions de l'équipe dans des prompts Markdown réutilisables
+par n'importe quelle IA et structurer proprement le dépôt GitHub collaboratif.
+
+Pistes de recherche avec l'IA :
+- Rédiger des prompts autonomes et structurés couvrant les futures étapes :
+  * 01-initialisation.md (cadrage, contexte projet et règles absolues)
+  * 02-fonctionnalites.md (développement métier, multi-tenant, paiements)
+  * 03-interface.md (intégration UI des 4 espaces)
+  * 04-tests.md (tests fonctionnels, cas d'erreur, sécurité)
+  * 05-deploiement.md (environnement, sauvegardes, mise en production)
+- Garantir un format homogène afin que les recherches menées avec différentes
+  IA (ChatGPT, Claude, Gemini, etc.) restent alignées sur le périmètre MVP,
+  les règles métier et les contraintes réglementaires.
+- Coordonner le repository GitHub :
+  * Création d'une branche dédiée par membre/responsabilité (interdiction de
+    travailler directement sur la branche principale main) ;
+  * Vérification des fichiers, commits explicites, ouverture de Pull Requests ;
+  * Relecture croisée entre membres et fusion propre vers main ;
+  * Mise à jour du fichier README.md pour rendre le projet compréhensible par
+    une équipe externe.
+
+Livrables attendus dans le repository :
+- README.md
+- prompts/01-initialisation.md
+- prompts/02-fonctionnalites.md
+- prompts/03-interface.md
+- prompts/04-tests.md
+- prompts/05-deploiement.md
+
+
+3. RÈGLES COMMUNES DE TRAVAIL (IA & GIT/GITHUB)
+--------------------------------------------------------------------------------
+1. Alignement du contexte :
+   Chaque membre doit rappeler le socle commun du projet en début de session
+   avec son assistant IA et préciser ce qui est DÉCIDÉ, PROPOSITION, À VALIDER
+   ou HORS V1.
+2. Esprit critique obligatoire :
+   Ne jamais considérer une réponse ou une estimation financière/juridique de
+   l'IA comme une preuve. Toujours vérifier et distinguer faits et hypothèses.
+3. Confidentialité et sécurité :
+   Ne jamais partager de mot de passe, clé API, token GitHub ou donnée
+   personnelle/médicale réelle dans une IA.
+4. Discipline GitHub :
+   - 1 membre / 1 responsabilité = 1 branche dédiée ;
+   - Aucune modification directe sur main ;
+   - Toute intégration passe par une Pull Request relue par un pair.
+================================================================================
