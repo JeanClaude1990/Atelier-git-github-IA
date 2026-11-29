@@ -1,0 +1,802 @@
+PROPOSITION D’ARCHITECTURE TECHNIQUE
+
+Plateforme SaaS de santé numérique
+
+Sénégal — Architecture évolutive pour l’Afrique
+Version 1.0 | Novembre 2026
+
+Document de référence couvrant l’architecture applicative et infrastructurelle, le modèle de données multi-tenant et les exigences de sécurité.
+
+Plateforme SaaS de santé numérique — Sénégal et extension Afrique
+
+Version 1.0 — Novembre 2026
+
+1. Résumé exécutif
+
+La plateforme cible les patients, médecins, cabinets, cliniques, réseaux de soins, pharmacies et administrateurs SaaS. Elle couvre la gestion des rendez-vous, consultations, dossiers médicaux, prescriptions, documents, téléconsultations, paiements et notifications.
+
+**Choix recommandé : monolithe modulaire évolutif**, API REST versionnée, PostgreSQL, Redis, stockage objet privé et workers asynchrones. Ce choix limite la complexité initiale tout en permettant d’extraire ultérieurement des domaines en services indépendants.
+
+Principes directeurs :
+
+`tenant_id` est la frontière de sécurité du client SaaS.
+
+`organization_id` représente un cabinet, une clinique, une pharmacie ou un réseau ; `organization_unit_id` représente un établissement.
+
+Le patient possède une identité longitudinale, mais ses données cliniques sont compartimentées par organisation et partagées uniquement selon les droits, la relation de soins, la finalité et le consentement applicable.
+
+Défense en profondeur : autorisation métier dans l’API et Row-Level Security (RLS) dans PostgreSQL.
+
+Les paiements sont confirmés par webhooks vérifiés, jamais par le retour navigateur.
+
+Les opérations sensibles sont auditées ; les documents restent dans un stockage privé.
+
+Sécurité, confidentialité et conformité sont intégrées dès la conception.
+
+Cette proposition retient comme hypothèse de départ un modèle hybride : identité patient centrale et dossiers cliniques compartimentés ; organisations autonomes et réseaux multi-sites ; politique de paiement configurable.
+
+2. Objectifs et périmètre
+
+Acteurs
+
+Patient/représentant légal ; professionnel de santé ; secrétaire ; gestionnaire d’établissement ; administrateur d’organisation/réseau ; pharmacien ; administrateur SaaS/support ; prestataires externes.
+
+Domaines fonctionnels
+
+1. Identité, authentification et sessions.
+
+2. Tenants, organisations, établissements et adhésions.
+
+3. Profils patients et professionnels, vérification des qualifications.
+
+4. Agenda, disponibilités, rendez-vous et listes d’attente.
+
+5. Dossier patient, épisodes de soins, consultations et observations.
+
+6. Prescriptions et vérification/délivrance.
+
+7. Documents et consentements.
+
+8. Téléconsultation.
+
+9. Paiements, remboursements et rapprochement.
+
+10. Notifications, audit, administration et supervision.
+
+Hors périmètre initial conseillé : diagnostic automatisé, dossier médical national sans accord institutionnel, enregistrement vidéo systématique, gestion hospitalière complète et signature électronique médicale sans validation juridique.
+
+3. Architecture logique
+
+Applications Web / Mobile / Portail professionnel
+
+                     |
+
+                 CDN / WAF
+
+                     |
+
+              Ingress HTTPS
+
+                     |
+
+             API NestJS modulaire
+
+                     |
+
+  +------------------+----------------------------+
+
+  | IAM / Tenants / Organisations                 |
+
+  | Patients / Professionnels                     |
+
+  | Agenda / Rendez-vous                          |
+
+  | Dossier médical / Consultations               |
+
+  | Prescriptions / Documents / Consentements     |
+
+  | Téléconsultation / Paiements / Notifications  |
+
+  | Audit / Administration SaaS                   |
+
+  +------------------+----------------------------+
+
+                     |
+
+       +-------------+-------------+-------------+
+
+       |                           |             |
+
+   PostgreSQL                    Redis       Stockage objet
+
+   données métier               cache,       documents privés
+
+   et RLS                       rate limit
+
+       |
+
+   Workers asynchrones ---> SMS / E-mail / Paiement / WebRTC
+
+Applications
+
+Web : Next.js, React, TypeScript.
+
+Mobile : React Native, TypeScript, coffre sécurisé du système pour les tokens.
+
+Portails par rôle : patient, professionnel, établissement, pharmacie (si autorisé), administration.
+
+Aucun client ne se connecte directement à la base, Redis ou au stockage objet.
+
+Backend
+
+NestJS + TypeScript, organisé en modules métier :
+
+`identity-access`, `tenancy`, `organizations`, `patients`, `practitioners`, `scheduling`, `clinical-record`, `prescriptions`, `documents`, `telehealth`, `billing-payments`, `notifications`, `consents`, `audit`, `platform-admin`.
+
+Chaque module possède ses services et contrats. Éviter les accès directs aux tables d’un autre domaine. API REST `/api/v1`, documentée OpenAPI. GraphQL n’est pas requis au MVP.
+
+Authentification/API
+
+OIDC/OAuth 2.1 via Keycloak ou fournisseur managé ; tokens d’accès courts ; refresh tokens rotatifs ou sessions serveur révocables ; MFA pour rôles sensibles ; validation stricte des entrées ; pagination et quotas ; limitation de débit ; Idempotency-Key pour opérations sensibles ; webhooks signés, horodatés et protégés contre le rejeu.
+
+Asynchronisme
+
+Redis pour cache et tâches courtes. Pour les traitements critiques, file persistante ou pattern Transactional Outbox PostgreSQL + workers. Consommateurs idempotents. Usages : notifications, génération de documents, relances, rapprochement, expiration de réservations et exports.
+
+4. Architecture multi-tenant
+
+Hiérarchie :
+
+`tenant` : client contractuel et frontière de sécurité SaaS.
+
+`organization` : cabinet, clinique, pharmacie ou réseau.
+
+`organization_unit` : établissement/site/service.
+
+`user` : identité de connexion.
+
+`organization_membership` : rôle et statut d’un utilisateur dans une organisation.
+
+`patient` : identité durable, non limitée à une organisation.
+
+Stratégie d’isolation
+
+Base PostgreSQL partagée et schéma commun au MVP, avec exigences obligatoires :
+
+1. `tenant_id NOT NULL` sur chaque table tenant-scoped.
+
+2. RLS activée et forcée sur toutes ces tables.
+
+3. Rôle applicatif sans privilège `BYPASSRLS`, non superuser et ne contournant pas RLS.
+
+4. Contexte tenant défini transactionnellement avec `SET LOCAL`, jamais conservé dans une connexion du pool.
+
+5. Clés étrangères composites intégrant `tenant_id`.
+
+6. Tenant dérivé de la session autorisée, jamais accepté aveuglément depuis le client.
+
+7. Namespacing des caches, fichiers, tâches et clés d’idempotence.
+
+8. Tests automatisés d’accès inter-tenant.
+
+RLS garantit la frontière tenant mais ne suffit pas à autoriser l’accès clinique : vérifier aussi organisation, rôle, relation de soins, finalité et consentement. Prévoir une option de base ou environnement dédié pour les grands clients.
+
+Dossier patient
+
+Identité centrale, données cliniques compartimentées par organisation et épisode de soins. Tout partage inter-organisation exige une autorisation explicite, une finalité, une base légale et le consentement lorsqu’il est requis. Le rapprochement de dossiers doit être prudent, avec revue humaine en cas d’ambiguïté ; aucune fusion sur un seul attribut.
+
+5. Architecture des données
+
+PostgreSQL : source de vérité transactionnelle.
+
+Redis : cache, rate limiting et verrous courts, jamais source de vérité.
+
+Stockage objet S3 compatible privé : documents, pièces jointes et exports chiffrés.
+
+Recherche initiale PostgreSQL ; moteur spécialisé uniquement si justifié.
+
+Analytique séparée, minimisée ou pseudonymisée ; pas de copie brute du dossier médical dans une BI non autorisée.
+
+Conventions : UUID ; timestamps UTC (`timestamptz`) ; fuseau de l’établissement stocké ; `tenant_id` obligatoire ; clés étrangères composites ; contraintes SQL pour invariants ; versionnement des documents signés ; suppression et conservation selon règles légales ; index par tenant/organisation/patient/date.
+
+Principales entités
+
+SaaS : `tenants`, `plans`, `subscriptions`.
+
+Organisation : `organizations`, `organization_units`, `organization_memberships`.
+
+Identité : `users`, `auth_identities`, `sessions`.
+
+Patient : `patients`, `patient_identifiers`, `patient_contacts`, `patient_record_grants`.
+
+Professionnel : `practitioners`, `practitioner_credentials`, `specialties`.
+
+Agenda : `availability_rules`, `availability_exceptions`, `appointments`, `appointment_events`.
+
+Soins : `care_relationships`, `care_episodes`, `consultations`, `clinical_observations`.
+
+Prescription : `prescriptions`, `prescription_items`, `prescription_verifications`, `dispensations`.
+
+Documents : `medical_documents`, `document_versions`, `document_access_events`.
+
+Consentements : `consents`, `consent_events`.
+
+Téléconsultation : `telehealth_sessions`, `telehealth_participants`.
+
+Paiement : `payment_intents`, `payment_transactions`, `refunds`, `webhook_events`.
+
+Notifications : `notification_preferences`, `notification_deliveries`.
+
+Audit : `audit_events`, `security_events`.
+
+Rendez-vous
+
+Calcul des créneaux côté serveur. Réservation dans une transaction SQL, verrouillage et contrainte d’exclusion PostgreSQL sur les plages horaires actives si approprié (`btree_gist`). États : `requested`, `pending_payment`, `confirmed`, `cancelled`, `completed`, `no_show`, `expired`. Une réservation en attente possède une échéance ; son expiration libère le créneau par worker idempotent. Statut de paiement et statut de rendez-vous restent distincts.
+
+Paiements
+
+Cycle indépendant : `created → pending → succeeded | failed | expired → refunded`. Adaptateurs fournisseurs (Wave, Orange Money ou autres après validation contractuelle). Vérifier signature, montant, devise, référence et événement. Dédupliquer les webhooks. Le retour navigateur n’est jamais une preuve de paiement. Ne pas stocker PIN, OTP ou secret de portefeuille mobile.
+
+6. Infrastructure et déploiement
+
+Environnements : local, dev, staging, production. Données synthétiques par défaut hors production.
+
+Production de départ : DNS/CDN/WAF, ingress TLS, backend répliqué selon besoin, workers séparés, PostgreSQL managé/administré, Redis privé, stockage objet privé, KMS/secrets manager, logs/métriques/traces centralisés. Bases, Redis et stockage ne sont pas exposés publiquement.
+
+Docker, CI/CD, migrations contrôlées, scans de dépendances et d’images, tests, infrastructure as code (Terraform ou équivalent), déploiement progressif et rollback. Kubernetes n’est pas obligatoire au lancement ; un service de conteneurs managé peut réduire la charge opérationnelle.
+
+Observabilité : OpenTelemetry, logs structurés, métriques de latence/erreurs/files/DB/paiements, alertes. Ne jamais journaliser le contenu clinique, tokens, mots de passe ou secrets.
+
+7. Intégrations
+
+Paiement : interface `PaymentProvider`, adaptateurs isolés, webhooks authentifiés et idempotents.
+
+Téléconsultation : WebRTC managé ou maîtrisé ; salles créées côté backend ; jetons éphémères limités ; pas d’enregistrement par défaut.
+
+SMS/e-mail : module de notification avec préférences ; aucun détail médical sensible dans les messages.
+
+Interopérabilité : préparer des adaptateurs vers les standards pertinents (ex. HL7 FHIR) sans imposer une implémentation complète au MVP.
+
+8. Continuité et reprise
+
+Définir les objectifs contractuels. Cibles initiales à valider : RPO 15 minutes pour données critiques, RTO 4 heures. Sauvegardes chiffrées quotidiennes et archivage continu/WAL si disponible ; copies isolées ; tests de restauration trimestriels ; runbooks de panne DB, région, secrets ou fournisseur. Une sauvegarde n’est fiable qu’après restauration testée.
+
+9. Conformité et gouvernance
+
+Avant production, faire valider l’application de la loi sénégalaise n° 2008-12, les formalités auprès de la CDP, le traitement des données de santé, les durées de conservation, droits des personnes, transferts internationaux, sous-traitants et accès distants. La localisation du serveur ne suffit pas à garantir la conformité. Les pays d’extension doivent faire l’objet d’une analyse spécifique.
+
+10. Plan de réalisation
+
+**Phase 0 — cadrage** : cartographie des traitements, analyse de risques/AIPD si nécessaire, validation juridique, règles de rôles et consentements.
+
+**Phase 1 — socle SaaS** : tenants, organisations, IAM, MFA, RBAC/RLS, audit, CI/CD, sauvegardes.
+
+**Phase 2 — parcours essentiels** : profils, agenda, rendez-vous, paiements, notifications, documents.
+
+**Phase 3 — soins** : consultations, dossier compartimenté, prescriptions, téléconsultation.
+
+**Phase 4 — industrialisation** : interopérabilité, reporting minimisé, tests de charge/sécurité/restauration, extraction éventuelle de modules.
+
+11. Décisions à valider
+
+1. Modèle contractuel tenant/organisation/réseau.
+
+2. Règles précises de partage du dossier patient.
+
+3. Politique de paiement obligatoire/facultative/configurable.
+
+4. Hébergement, localisation et sous-traitants.
+
+5. Valeur légale de la prescription et signature.
+
+6. Fournisseurs paiement, SMS, e-mail et WebRTC.
+
+7. RPO/RTO et niveaux de service.
+
+12. Critères d’acceptation
+
+Aucun accès inter-tenant possible.
+
+Accès clinique limité à la relation de soins et au périmètre autorisé.
+
+Deux réservations concurrentes ne confirment pas le même créneau.
+
+Webhook répété sans double paiement ni double confirmation.
+
+Retour navigateur frauduleux incapable de confirmer un paiement.
+
+Aucun document via URL publique permanente.
+
+Accès support et opérations privilégiées audités.
+
+Restauration de sauvegarde démontrée.
+
+Aucune donnée médicale ou secret dans logs, traces ou notifications.
+
+13. Conclusion
+
+Cette architecture constitue un socle réaliste, sécurisé et extensible pour lancer au Sénégal sans supporter prématurément la complexité des microservices. Les priorités sont l’isolation des tenants, la confidentialité du dossier patient, l’intégrité des rendez-vous et paiements et la gouvernance des données de santé.
+
+Plateforme SaaS de santé numérique — Modèle logique initial
+
+1. Choix et conventions
+
+PostgreSQL est la source de vérité. Redis n’est qu’un cache et un support de tâches. Les documents résident dans un stockage objet privé S3 compatible. Identifiants UUID, dates `timestamptz` en UTC, fuseau de l’établissement séparé. Chaque table tenant-scoped porte `tenant_id NOT NULL`.
+
+2. Modèle conceptuel
+
+tenants
+
+  └── organizations
+
+        └── organization_units
+
+users ── organization_memberships ── organizations
+
+patients ── patient_identifiers
+
+patients ── patient_record_grants ── organizations
+
+practitioners ── practitioner_credentials
+
+patients ── appointments ── practitioners
+
+patients ── care_episodes ── consultations
+
+patients ── prescriptions ── prescription_items
+
+patients ── medical_documents ── document_versions
+
+appointments ── payment_intents ── payment_transactions
+
+`tenant_id` est la frontière de sécurité SaaS ; `organization_id` identifie l’entité de soins ; `organization_unit_id` le site. Un patient a une identité longitudinale, mais les données cliniques sont compartimentées et partagées uniquement sur autorisation.
+
+3. Dictionnaire des tables
+
+| Domaine | Tables | Champs/usage |
+
+|---|---|---|
+
+| SaaS | tenants, plans, subscriptions | Client, offre, abonnement |
+
+| Organisation | organizations, organization_units, organization_memberships | Structures, sites, adhésions et rôles |
+
+| Identité | users, auth_identities, sessions | Identité et sessions |
+
+| Patient | patients, patient_identifiers, patient_contacts, patient_record_grants | Profil, identifiants, contacts, partage |
+
+| Professionnel | practitioners, practitioner_credentials, specialties | Profil et vérification |
+
+| Agenda | availability_rules, availability_exceptions, appointments, appointment_events | Créneaux, exceptions, historique |
+
+| Soins | care_relationships, care_episodes, consultations, clinical_observations | Relation de soins et dossier |
+
+| Prescription | prescriptions, prescription_items, prescription_verifications, dispensations | Prescription et délivrance |
+
+| Documents | medical_documents, document_versions, document_access_events | Métadonnées et versions |
+
+| Consentement | consents, consent_events | Autorisation et historique |
+
+| Téléconsultation | telehealth_sessions, telehealth_participants | Sessions et participants |
+
+| Paiement | payment_intents, payment_transactions, refunds, webhook_events | Paiements idempotents |
+
+| Notification | notification_preferences, notification_deliveries | Préférences et livraison |
+
+| Audit | audit_events, security_events | Traçabilité |
+
+4. Règles d’intégrité et d’isolation
+
+1. Clés étrangères composites `(tenant_id, id)` pour empêcher les références inter-tenant.
+
+2. RLS activée et `FORCE ROW LEVEL SECURITY` sur toutes les tables tenant-scoped.
+
+3. Rôle applicatif sans privilège `BYPASSRLS`, non superuser et sans contournement de RLS.
+
+4. Le backend définit le tenant dans chaque transaction via `SET LOCAL app.tenant_id = '...'`.
+
+5. Le contexte tenant ne doit pas survivre au retour de connexion dans le pool.
+
+6. `tenant_id` vient du contexte authentifié, pas d’une valeur client non vérifiée.
+
+7. Les politiques cliniques contrôlent aussi organisation, relation de soins, finalité et consentement.
+
+8. Tester explicitement les accès inter-tenant et inter-organisation.
+
+5. Exemple de DDL PostgreSQL
+
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+CREATE TABLE tenants (
+
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+
+  name text NOT NULL,
+
+  status text NOT NULL CHECK (status IN ('active','suspended','closed')),
+
+  created_at timestamptz NOT NULL DEFAULT now()
+
+);
+
+CREATE TABLE organizations (
+
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+
+  tenant_id uuid NOT NULL REFERENCES tenants(id),
+
+  name text NOT NULL,
+
+  organization_type text NOT NULL,
+
+  status text NOT NULL DEFAULT 'active',
+
+  UNIQUE (tenant_id, id)
+
+);
+
+CREATE TABLE organization_units (
+
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+
+  tenant_id uuid NOT NULL,
+
+  organization_id uuid NOT NULL,
+
+  name text NOT NULL,
+
+  status text NOT NULL DEFAULT 'active',
+
+  UNIQUE (tenant_id, id),
+
+  FOREIGN KEY (tenant_id, organization_id)
+
+    REFERENCES organizations(tenant_id, id)
+
+);
+
+CREATE TABLE users (
+
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+
+  email text,
+
+  phone text,
+
+  status text NOT NULL DEFAULT 'active',
+
+  created_at timestamptz NOT NULL DEFAULT now(),
+
+  CHECK (email IS NOT NULL OR phone IS NOT NULL)
+
+);
+
+CREATE TABLE organization_memberships (
+
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+
+  tenant_id uuid NOT NULL,
+
+  organization_id uuid NOT NULL,
+
+  user_id uuid NOT NULL REFERENCES users(id),
+
+  role text NOT NULL,
+
+  status text NOT NULL DEFAULT 'active',
+
+  UNIQUE (tenant_id, organization_id, user_id, role),
+
+  FOREIGN KEY (tenant_id, organization_id)
+
+    REFERENCES organizations(tenant_id, id)
+
+);
+
+CREATE TABLE patients (
+
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+
+  tenant_id uuid NOT NULL REFERENCES tenants(id),
+
+  user_id uuid REFERENCES users(id),
+
+  status text NOT NULL DEFAULT 'active',
+
+  created_at timestamptz NOT NULL DEFAULT now(),
+
+  UNIQUE (tenant_id, id)
+
+);
+
+CREATE TABLE patient_record_grants (
+
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+
+  tenant_id uuid NOT NULL,
+
+  patient_id uuid NOT NULL,
+
+  organization_id uuid NOT NULL,
+
+  scope text NOT NULL,
+
+  purpose text NOT NULL,
+
+  granted_at timestamptz NOT NULL DEFAULT now(),
+
+  valid_until timestamptz,
+
+  revoked_at timestamptz,
+
+  FOREIGN KEY (tenant_id, patient_id) REFERENCES patients(tenant_id, id),
+
+  FOREIGN KEY (tenant_id, organization_id) REFERENCES organizations(tenant_id, id)
+
+);
+
+CREATE TABLE appointments (
+
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+
+  tenant_id uuid NOT NULL,
+
+  organization_id uuid NOT NULL,
+
+  patient_id uuid NOT NULL,
+
+  practitioner_id uuid NOT NULL,
+
+  starts_at timestamptz NOT NULL,
+
+  ends_at timestamptz NOT NULL,
+
+  status text NOT NULL CHECK (status IN
+
+    ('requested','pending_payment','confirmed','cancelled','completed','no_show','expired')),
+
+  hold_expires_at timestamptz,
+
+  CHECK (ends_at > starts_at),
+
+  UNIQUE (tenant_id, id),
+
+  FOREIGN KEY (tenant_id, organization_id) REFERENCES organizations(tenant_id, id),
+
+  FOREIGN KEY (tenant_id, patient_id) REFERENCES patients(tenant_id, id)
+
+);
+
+CREATE TABLE payment_intents (
+
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+
+  tenant_id uuid NOT NULL,
+
+  appointment_id uuid NOT NULL,
+
+  provider text NOT NULL,
+
+  amount_minor bigint NOT NULL CHECK (amount_minor > 0),
+
+  currency char(3) NOT NULL,
+
+  status text NOT NULL CHECK (status IN
+
+    ('created','pending','succeeded','failed','expired','partially_refunded','refunded')),
+
+  idempotency_key text NOT NULL,
+
+  created_at timestamptz NOT NULL DEFAULT now(),
+
+  UNIQUE (tenant_id, provider, idempotency_key),
+
+  FOREIGN KEY (tenant_id, appointment_id) REFERENCES appointments(tenant_id, id)
+
+);
+
+CREATE TABLE webhook_events (
+
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+
+  provider text NOT NULL,
+
+  provider_event_id text NOT NULL,
+
+  received_at timestamptz NOT NULL DEFAULT now(),
+
+  processed_at timestamptz,
+
+  processing_status text NOT NULL DEFAULT 'received',
+
+  UNIQUE (provider, provider_event_id)
+
+);
+
+CREATE TABLE audit_events (
+
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+
+  tenant_id uuid,
+
+  actor_user_id uuid,
+
+  active_organization_id uuid,
+
+  action text NOT NULL,
+
+  resource_type text NOT NULL,
+
+  resource_id text,
+
+  purpose text,
+
+  result text NOT NULL,
+
+  occurred_at timestamptz NOT NULL DEFAULT now(),
+
+  correlation_id text
+
+);
+
+Ce DDL est un socle illustratif et non un schéma exhaustif prêt à migrer : il faut compléter les références de praticiens, les contraintes, index, politiques RLS, migrations et tests.
+
+6. Exemple RLS
+
+-- À définir dans chaque transaction applicative :
+
+SELECT set_config('app.tenant_id', '<uuid-du-tenant>', true);
+
+ALTER TABLE patients ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE patients FORCE ROW LEVEL SECURITY;
+
+CREATE POLICY patients_tenant_isolation ON patients
+
+  USING (tenant_id = current_setting('app.tenant_id', true)::uuid)
+
+  WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid);
+
+Répéter pour chaque table tenant-scoped. Les règles d’accès au dossier médical doivent ajouter des politiques ou contrôles applicatifs selon relation de soins, organisation, consentement et finalité.
+
+7. Rendez-vous sans chevauchement
+
+Verrouiller les créneaux dans une transaction et ajouter, si le modèle s’y prête, une contrainte d’exclusion PostgreSQL sur les plages actives avec `btree_gist`. Exemple de principe à adapter :
+
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+
+ALTER TABLE appointments
+
+ADD CONSTRAINT no_overlapping_active_appointments
+
+EXCLUDE USING gist (
+
+  tenant_id WITH =,
+
+  practitioner_id WITH =,
+
+  tstzrange(starts_at, ends_at, '[)') WITH &&
+
+)
+
+WHERE (status IN ('pending_payment','confirmed'));
+
+Prendre en compte ressources partagées, rendez-vous multi-praticiens et fuseaux horaires.
+
+8. Indexation
+
+Index recommandés : `(tenant_id, organization_id, starts_at)` sur agenda ; `(tenant_id, patient_id, occurred_at)` sur épisodes et consultations ; `(tenant_id, status, created_at)` sur files opérationnelles ; unique `(provider, provider_event_id)` pour webhooks ; index partiels pour rendez-vous actifs. Éviter d’indexer inutilement des données médicales identifiantes.
+
+9. Documents, conservation et cycle de vie
+
+Contenu dans bucket privé chiffré ; métadonnées en DB (clé opaque, checksum, type, taille, classification, version, propriétaire). URL signées courtes émises après contrôle serveur. Antivirus/quarantaine sur upload. Versions signées immuables. Définir une politique de conservation par catégorie après validation juridique. La suppression d’un compte ne supprime pas automatiquement un dossier soumis à conservation. Exports sécurisés et audités ; anonymisation/pseudonymisation pour statistiques.
+
+10. Tests indispensables
+
+Isolation tenant, isolation organisation, droits cliniques, concurrence des réservations, webhooks dupliqués/retardés/invalides, intégrité des prescriptions versionnées, migrations, restauration et absence de données médicales dans logs/analytics/notifications.
+
+Plateforme SaaS de santé numérique — exigences de référence
+
+1. Objectifs et menaces
+
+Protéger confidentialité, intégrité, disponibilité et traçabilité. Actifs : identités, dossiers et prescriptions, documents, sessions, références de paiement, justificatifs professionnels, journaux et sauvegardes. Menaces : accès inter-tenant, IDOR/BOLA, comptes compromis, abus interne, injection/XSS/CSRF/SSRF, faux webhooks, fuite par logs/exports, rançongiciel et panne fournisseur.
+
+2. Identité et authentification
+
+OIDC/OAuth 2.1 via fournisseur maintenu.
+
+MFA obligatoire pour administrateurs et recommandé/obligatoire selon risque pour professionnels.
+
+Passkeys/WebAuthn ou TOTP privilégiés ; SMS non utilisé comme unique facteur lorsque possible.
+
+Tokens d’accès courts, audience/scopes limités.
+
+Refresh tokens rotatifs avec détection de réutilisation, ou sessions serveur révocables.
+
+Révocation après déconnexion, changement de mot de passe ou suspicion de compromission.
+
+Protection brute force, credential stuffing et énumération.
+
+Récupération de compte avec vérification renforcée.
+
+Si mots de passe gérés en interne : Argon2id ; jamais de stockage en clair.
+
+3. Autorisation et séparation des rôles
+
+RBAC combiné à des règles contextuelles : tenant, organisation, établissement, relation de soins, finalité, consentement, statut et durée. Refus par défaut. Vérifier l’autorisation sur chaque ressource côté serveur ; un UUID connu ne confère aucun droit. Séparer tâches développeur, DBA, opérateur, support et administrateur sécurité. Accès d’urgence (break-glass) motivé, temporaire, audité et revu.
+
+4. Isolation multi-tenant / base
+
+Tenant déterminé depuis le contexte authentifié.
+
+RLS activée et forcée sur toutes les tables tenant-scoped.
+
+Compte applicatif sans `BYPASSRLS`, non superuser, non propriétaire contournant RLS.
+
+`SET LOCAL` par transaction ; tests du pool de connexions.
+
+Clés étrangères composites.
+
+Rôles DB séparés : application, migrations, analytics, sauvegarde.
+
+Aucun accès direct DB depuis les clients.
+
+Tests négatifs inter-tenant dans chaque pipeline.
+
+RLS n’est pas suffisante pour les droits cliniques : vérifier aussi relation de soins, organisation et consentement.
+
+5. Chiffrement et secrets
+
+TLS 1.2 minimum, TLS 1.3 recommandé.
+
+Chiffrement au repos des volumes, objets, snapshots et sauvegardes.
+
+KMS/gestionnaire de clés séparé des données ; accès et rotation journalisés.
+
+Chiffrement applicatif ciblé si nécessaire.
+
+HMAC avec secret pour certains identifiants recherchables ; pas de hash simple de valeurs devinables.
+
+Secrets absents du code, frontend, images et logs.
+
+Ne jamais concevoir son propre algorithme cryptographique.
+
+6. Sécurité applicative/API
+
+Validation stricte, requêtes paramétrées, encodage des sorties, protection XSS/CSRF/SSRF/injection/BOLA, CORS restrictif, CSP, cookies `HttpOnly`, `Secure`, `SameSite` si applicables. Limites de débit, taille et durée. Upload avec formats autorisés, nom d’objet généré côté serveur, antivirus, quarantaine et stockage privé. SAST/SCA, scan d’images, détection de secrets, SBOM et correctifs selon criticité.
+
+7. Documents et données cliniques
+
+Buckets privés, accès public bloqué, URL signées courtes délivrées après autorisation serveur. Journaliser lecture/téléchargement/partage/export. Pas de diagnostic dans SMS, e-mail ou notification push. Pas de données de santé dans analytics, session replay, logs ou environnements de démo. Données synthétiques par défaut hors production.
+
+8. Paiements et webhooks
+
+Utiliser les pages/SDK hébergés du prestataire lorsque possible. Vérifier signature, horodatage, référence, montant et devise. Dédupliquer l’événement et traiter de façon idempotente. Ne jamais confirmer par retour navigateur. Séparer états paiement et rendez-vous. Ne jamais stocker PIN, OTP ou secret de portefeuille mobile.
+
+9. Audit et surveillance
+
+Journaliser acteur, rôle actif, tenant, organisation, action, ressource, résultat, date UTC, corrélation et finalité si requise. IP/User-Agent seulement si nécessaires et selon politique de minimisation. Audit append-only, accès très restreint et protégé contre altération. Auditer les consultations et exports. Alertes sur accès inter-tenant, export massif, échec MFA, changements de rôle, accès support et anomalie webhook. Aucun contenu clinique ou secret dans logs techniques.
+
+10. Accès internes
+
+Comptes individuels, MFA, moindre privilège, pas de comptes partagés. Accès production approuvé, justifié et temporaire. Support sans accès médical par défaut. Break-glass avec motif, durée, audit et revue. Revue périodique des habilitations et retrait immédiat des comptes obsolètes.
+
+11. Infrastructure et chaîne logicielle
+
+Réseaux privés et segmentation des environnements ; WAF et protection DDoS ; DB/Redis/stockage non exposés ; secrets manager ; conteneurs minimaux exécutés non-root ; CI/CD sécurisé ; infrastructure as code revue ; administration via bastion ou accès managé ; correctifs et gestion des vulnérabilités avec SLA.
+
+12. Sauvegarde et résilience
+
+Sauvegardes chiffrées, isolées et protégées contre suppression ; PITR/WAL si disponible ; copies séparées selon analyse de risque et règles de transfert ; restauration testée au moins trimestriellement ; runbooks pour rançongiciel, compromission, perte de région et panne fournisseur. Cibles initiales à valider : RPO 15 minutes, RTO 4 heures.
+
+13. Conformité et gouvernance
+
+Cartographier les traitements et flux ; identifier responsables et sous-traitants ; définir finalités, bases légales, minimisation, durées de conservation et droits des personnes ; réaliser une AIPD si nécessaire ; encadrer contractuellement hébergeurs et prestataires ; examiner transferts internationaux et accès distants. Pour le Sénégal, faire valider par un conseil compétent l’application de la loi n° 2008-12 et les formalités auprès de la CDP. La localisation du serveur ne suffit pas à garantir la conformité.
+
+14. Gestion des incidents
+
+Détection et qualification ; confinement (révocation sessions/clés) ; préservation des preuves ; évaluation des données touchées ; notifications aux autorités/personnes selon obligations ; remédiation et restauration ; retour d’expérience. Préparer contacts d’escalade, registre et exercices.
+
+15. Conditions de mise en production
+
+Bloquer la mise en production si : tests d’isolation échoués ; MFA ou revue des privilèges incomplète ; vulnérabilité critique non traitée ; restauration non démontrée ; fuite dans logs/notifications ; webhook non idempotent ; documents publics ; plan d’incident absent ; validation juridique et conformité non obtenue.
